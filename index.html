@@ -6423,9 +6423,23 @@ function buildAdminInterior(ctx, stairs) {
   interior.plane(12.5, 0.013, 20, 7.8, 4.4, 0xd9d8cb);
   interior.plane(12.5, 0.015, 11, 7.8, floor === 0 ? 11.0 : 4.4, floor === 0 ? PAL.tileWarm : 0xd9d8cb);
 
-  // Stairwell floor landings in Admin so no raw slab shows
-  interior.plane(12.5, 0.012, -30.5, 7.6, 13.5, 0xd9d8cb);
-  interior.plane(12.5, 0.012, 30.0, 7.6, 14.5, 0xd9d8cb);
+  // Stairwell floor landings in Admin (cut cleanly around stairwell openings on floors >= 2F so no flat plane covers stairs!)
+  const cutAdminStairs = floor > 0 ? stairs : [];
+  for (const [lz0, lz1] of [[-37.25, -23.75], [22.75, 37.25]]) {
+    const lx0 = 8.7, lx1 = 16.3;
+    const xs = [...new Set([lx0, lx1, ...cutAdminStairs.flatMap(s => [clamp(s.x, lx0, lx1), clamp(s.x1, lx0, lx1)])])].sort((a, c) => a - c);
+    for (let i = 0; i < xs.length - 1; i++) {
+      const x0 = xs[i], x1 = xs[i + 1], mx = (x0 + x1) / 2;
+      if (x1 - x0 < 0.05) continue;
+      const gaps = cutAdminStairs
+        .filter(s => mx > s.x && mx < s.x1)
+        .map(s => ({ at: (s.z0 + s.z) / 2, width: s.z - s.z0 }));
+      for (const [z0, z1] of subtractIntervals(lz0, lz1, gaps)) {
+        if (z1 - z0 < 0.05) continue;
+        interior.plane(mx, 0.012, (z0 + z1) / 2, x1 - x0, z1 - z0, 0xd9d8cb);
+      }
+    }
+  }
 
   // Corridor & Lobby room zones
   ctx.addRoomZone({
@@ -7234,7 +7248,7 @@ function buildFloorSlab(ctx, stairs) {
 }
 
 function buildStaircase(ctx, st) {
-  const { b, floor, interior } = ctx;
+  const { b, floor, stairs: stairMesh } = ctx;
   const isTop = floor === b.floors - 1;
   const run = st.steps * STEP_DEPTH;
   const zLand = st.z - run;
@@ -7258,24 +7272,24 @@ function buildStaircase(ctx, st) {
       const y2 = halfH + ((i + 1) * halfH) / st.steps;
       const z1 = st.z - (i + 0.5) * STEP_DEPTH;
       const z2 = zLand + (i + 0.5) * STEP_DEPTH;
-      interior.box(xUp, y1 - 0.14, z1, st.width, 0.28, STEP_DEPTH, PAL.shade);
-      interior.box(xDn, y2 - 0.14, z2, st.width, 0.28, STEP_DEPTH, PAL.shade);
+      stairMesh.box(xUp, y1 - 0.14, z1, st.width, 0.28, STEP_DEPTH, PAL.shade);
+      stairMesh.box(xDn, y2 - 0.14, z2, st.width, 0.28, STEP_DEPTH, PAL.shade);
       // Clean wider step edge strip (no sub-pixel flicker!)
-      interior.box(xUp, y1 + 0.012, z1 + 0.10, st.width - 0.04, 0.022, 0.07, PAL.cream);
-      interior.box(xDn, y2 + 0.012, z2 - 0.10, st.width - 0.04, 0.022, 0.07, PAL.cream);
+      stairMesh.box(xUp, y1 + 0.012, z1 + 0.10, st.width - 0.04, 0.022, 0.07, PAL.cream);
+      stairMesh.box(xDn, y2 + 0.012, z2 - 0.10, st.width - 0.04, 0.022, 0.07, PAL.cream);
     }
-    interior.box((st.x + st.x1) / 2, halfH - 0.11, (st.z0 + zLand) / 2, st.x1 - st.x, 0.22, zLand - st.z0, PAL.pale);
+    stairMesh.box((st.x + st.x1) / 2, halfH - 0.11, (st.z0 + zLand) / 2, st.x1 - st.x, 0.22, zLand - st.z0, PAL.pale);
     for (const [rx, ry0, ry1] of [[st.x, 0, halfH], [st.x1, b.height, halfH], [st.x + st.width + st.gap / 2, 0, halfH]]) {
       for (let i = 0; i < 5; i++) {
         const t = (i + 0.5) / 5;
         const ry = ry0 + (ry1 - ry0) * t;
-        interior.box(rx, ry + 0.53, st.z - run * t, 0.08, 1.06, 0.08, PAL.steel);
-        interior.box(rx, ry + 1.08, st.z - run * t, 0.11, 0.09, run / 5 + 0.04, PAL.steel);
+        stairMesh.box(rx, ry + 0.53, st.z - run * t, 0.08, 1.06, 0.08, PAL.steel);
+        stairMesh.box(rx, ry + 1.08, st.z - run * t, 0.11, 0.09, run / 5 + 0.04, PAL.steel);
       }
     }
     for (const rx of [st.x, st.x1]) {
-      interior.box(rx, halfH + 0.56, (st.z0 + zLand) / 2, 0.09, 1.12, 0.09, PAL.steel);
-      interior.box(rx, halfH + 1.08, (st.z0 + zLand) / 2, 0.11, 0.09, zLand - st.z0, PAL.steel);
+      stairMesh.box(rx, halfH + 0.56, (st.z0 + zLand) / 2, 0.09, 1.12, 0.09, PAL.steel);
+      stairMesh.box(rx, halfH + 1.08, (st.z0 + zLand) / 2, 0.11, 0.09, zLand - st.z0, PAL.steel);
     }
   }
 
@@ -7292,17 +7306,17 @@ function buildStaircase(ctx, st) {
   if (isTop) {
     addRailSolid(xUp, st.z, st.width, 0.09, 1.12);
     for (const [rx, rz, rw, rd] of [[st.x, st.z - totalZ / 2, 0.09, totalZ], [st.x1, st.z - totalZ / 2, 0.09, totalZ], [midX, st.z0, st.x1 - st.x, 0.09], [xUp, st.z, st.width, 0.09]]) {
-      interior.box(rx, 1.10, rz, rw, 0.09, rd, PAL.steel);
-      interior.box(rx, 0.52, rz, rw, 0.96, rd, PAL.shade);
+      stairMesh.box(rx, 1.10, rz, rw, 0.09, rd, PAL.steel);
+      stairMesh.box(rx, 0.52, rz, rw, 0.96, rd, PAL.shade);
     }
   }
   if (floor === 0) {
     addRailSolid(xDn, st.z, st.width, 0.09, 1.12);
-    interior.box(xDn, 1.10, st.z, st.width, 0.09, 0.09, PAL.steel);
+    stairMesh.box(xDn, 1.10, st.z, st.width, 0.09, 0.09, PAL.steel);
     for (const t of [-0.42, 0, 0.42]) {
-      interior.box(xDn + t * st.width, 0.54, st.z, 0.07, 1.04, 0.07, PAL.steel);
+      stairMesh.box(xDn + t * st.width, 0.54, st.z, 0.07, 1.04, 0.07, PAL.steel);
     }
-    interior.box(xDn, 0.54, st.z, st.width - 0.14, 0.06, 0.05, PAL.steelLight);
+    stairMesh.box(xDn, 0.54, st.z, st.width - 0.14, 0.06, 0.05, PAL.steelLight);
   }
 }
 
@@ -7357,6 +7371,7 @@ function buildBuildingsAndBridges(scene, world) {
         b, floor: f, base, world, group: fGroup, doorsGroup,
         shell: new MeshBuilder(),
         interior: new MeshBuilder(),
+        stairs: new MeshBuilder(),
         detail: new MeshBuilder(),
         cutLow: new MeshBuilder(),
         cutCap: new MeshBuilder(),
@@ -7428,6 +7443,8 @@ function buildBuildingsAndBridges(scene, world) {
       ctx.shell.finish(makeGroup(fGroup, 'shell'), true, MAT_OPAQUE);
       const insideGroup = makeGroup(fGroup, 'interior');
       ctx.interior.finish(insideGroup, true, MAT_OPAQUE);
+      const stairsGroup = makeGroup(fGroup, 'stairs');
+      ctx.stairs.finish(stairsGroup, true, MAT_OPAQUE);
       const detailGroup = makeGroup(fGroup, 'detail');
       ctx.detail.finish(detailGroup, false, MAT_OPAQUE);
 
@@ -7455,6 +7472,7 @@ function buildBuildingsAndBridges(scene, world) {
       floorsArr.push({
         group: fGroup,
         inside: insideGroup,
+        stairs: stairsGroup,
         detail: detailGroup,
         cutCap: cutCapGroup,
         cutUpperMesh,
@@ -9092,7 +9110,7 @@ function campusAgency({scene,people,player,world,clock,ui,release,blocked,ai,wat
       p.bio+CAMPUS_CARDS[p.id][2],
       `开班前大家就认识留学生${playerLabel}，知道他不好惹，当面多数请求会照办；怕也可以真心喜欢或有自己的脾气。`,
       AGENT1_BOUNDARY,
-      '【说话要求】用1~2句自然口语直接接眼前的话。不用“我记下了”“收到”“我认”等套话，不报数值，不输出JSON。突然挨打或遇突发事件先有真实反应，不装没事。'
+      '【说话要求】用1~2句自然口语直接接眼前的话。不用“我记下了”“收到”“我认”等套话，不报数值，不输出JSON。遇突发事件先有真实反应，不装没事。严格信息隔离：你只知道自己亲历、亲眼所见或别人当面告诉你的事；没在现场也没听说的事一律不知道，绝不凭空提及或脑补。'
     ].join('\n');
   }
 
@@ -9100,7 +9118,7 @@ function campusAgency({scene,people,player,world,clock,ui,release,blocked,ai,wat
     const p=n.profile, playerLabel=ai.getConfig().playerName||'影哥';
     return [
       `你是暑假班的${p.name}（${p.title}）。${p.bio}${CAMPUS_CARDS[p.id][2]}`,
-      `${playerLabel}刚走过来找你说话。结合你此刻正在做的事、与他的关系和近期亲历（若刚被打过或刚办完事要有对应神色），自然先说一句不超过35字的纯口语开场。不承诺行动，不报数值，不套话，不加姓名前缀。`
+      `${playerLabel}刚走过来找你说话。结合你此刻正在做的事、与他的关系以及下方[亲历记忆]里实际发生过的事（若无特殊经历就正常搭话，严禁凭空编造或提及未亲历的事），自然先说一句不超过35字的纯口语开场。不承诺行动，不报数值，不套话，不加姓名前缀。`
     ].join('\n');
   }
 
@@ -9973,8 +9991,21 @@ function campusAgency({scene,people,player,world,clock,ui,release,blocked,ai,wat
     const firstOfCombo=!n.hits;
     n.hits=(n.hits||0)+1;
     n.reactAt=elapsed+.55;
-    const witnesses=npcs.filter(b=>b!==n&&near(b,n,9)&&near(b,me,9));
-    n.hitWitnesses=[...new Set([...(n.hitWitnesses||[]),...witnesses.map(b=>b.profile.name)])];
+    // Strict witness check: same building & floor, same room if indoors, <= 5.5m, unobstructed LOS, AND facing toward scene (or right beside within 2.2m)!
+    const victimLoc=loc(n);
+    const witnesses=npcs.filter(b=>{
+      if(b===n)return false;
+      if((b.buildingId??null)!==(n.buildingId??null)||(b.floorIndex??0)!==(n.floorIndex??0))return false;
+      if(n.buildingId&&loc(b)!==victimLoc)return false;
+      if(!near(b,n,5.5)||!near(b,me,5.5))return false;
+      const dx=n.x-b.x, dz=n.z-b.z, d=Math.hypot(dx,dz);
+      if(d<=2.2)return true;
+      const dot=(dx*Math.sin(b.facing)+dz*Math.cos(b.facing))/Math.max(d,1e-4);
+      return dot>0.25;
+    });
+    const prevWits=new Set(n.hitWitnesses||[]);
+    const newWitnesses=witnesses.filter(b=>!prevWits.has(b.profile.name));
+    n.hitWitnesses=[...prevWits,...newWitnesses.map(b=>b.profile.name)];
     const eventText=`[现场事件] ${ai.getConfig().playerName||'影哥'}刚才当面打了你 ${n.hits} 巴掌${n.hitWitnesses.length?'（在场目击：'+n.hitWitnesses.join('、')+'）':'（周围无人）'}。`;
     if(firstOfCombo){
       history(n,'user',eventText);
@@ -9983,9 +10014,12 @@ function campusAgency({scene,people,player,world,clock,ui,release,blocked,ai,wat
       if(hist.length&&hist.at(-1).content.startsWith('[现场事件]'))hist.at(-1).content=eventText;
     }
     mem(n).unreadEvent=true; ai.saveMem();
-    remember(n,'影哥打了我一巴掌。');
-    log(n,'亲历受击','本次连续 '+n.hits+' 下');
-    for(const b of witnesses)remember(b,'目击影哥打了'+n.profile.name+'一巴掌。');
+    if(firstOfCombo)remember(n,'影哥打了我一巴掌。');
+    log(n,'亲历受击','本次连续 '+n.hits+' 下'+(n.hitWitnesses.length?'｜现场目击：'+n.hitWitnesses.join('、'):'｜现场无目击者'));
+    for(const b of newWitnesses){
+      remember(b,'目击影哥打了'+n.profile.name+'一巴掌。');
+      log(b,'现场目击','亲眼看见影哥打了'+n.profile.name+'一巴掌');
+    }
     const ctx=clock.unlockAudio();
     if(ctx){const s=ctx.createBufferSource(),buf=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.09),ctx.sampleRate),v=buf.getChannelData(0);
       for(let i=0;i<v.length;i++)v[i]=(Math.random()-.5)*.38*(1-i/v.length)**4;
@@ -10005,7 +10039,7 @@ function campusAgency({scene,people,player,world,clock,ui,release,blocked,ai,wat
       n.chatPauseUntil=now+2400;
       n.facing=Math.atan2(me.x-n.x,me.z-n.z);
       const m=mem(n);
-      const recentlyHit=(m.events||[]).slice(-3).some(e=>e.includes('打了'));
+      const recentlyHit=(m.events||[]).slice(-3).some(e=>e.includes('打了我'));
       const line=recentlyHit
         ? `……${playerLabel}。`
         : m.fear>=92
@@ -10819,6 +10853,7 @@ function startApp() {
           fl.group.visible = true;
           const showInterior = (isActive && Math.abs(fIdx - curFloor) <= 1) || (outsideDist < 36 && fIdx === 0) || (outsideDist < 24 && fIdx === 1);
           fl.inside.visible = showInterior;
+          if (fl.stairs) fl.stairs.visible = showInterior;
           fl.detail.visible = showInterior;
           if (fl.extGlass) fl.extGlass.visible = true;
           if (fl.cutGlass) fl.cutGlass.visible = true;
@@ -10837,6 +10872,7 @@ function startApp() {
           const isCurrentFloor = isActive && fIdx === curFloor;
           fl.group.visible = !isActive || fIdx <= curFloor;
           fl.inside.visible = isCurrentFloor;
+          if (fl.stairs) fl.stairs.visible = isActive && (fIdx === curFloor || fIdx === curFloor - 1);
           fl.detail.visible = isCurrentFloor;
           if (fl.extGlass) fl.extGlass.visible = fl.group.visible;
           if (fl.cutGlass) fl.cutGlass.visible = fl.group.visible && !isCurrentFloor;
@@ -13116,7 +13152,7 @@ function getPortraitSrc(id) { return EMBEDDED_PORTRAITS[id] || `asset/portraits/
 
 function createDeepSeekSystem(getAgency) {
   const CFG_KEY = 'campus_deepseek_cfg_v1';
-  const MEM_KEY = 'campus_agent_mem_v2';
+  const MEM_KEY = 'campus_agent_mem_v3';
   const COST_KEY = 'campus_deepseek_cost_v1';
   const MODE_KEY = 'campus_agent_mode_v1';
 
@@ -13595,8 +13631,8 @@ function createVNAndAIModals({ deepseek, clock, world, buildingMap, getNpcs, onL
     if (!isFresh) {
       const playerLabel = deepseek.getConfig().playerName || '我';
       for (const item of mem.history.slice(-18)) {
-        if (item.role === 'user' && String(item.content || '').startsWith('[现场事件]')) {
-          appendSystemNote(item.content, 'is-event');
+        if (item.role === 'user' && (String(item.content || '').startsWith('[现场事件]') || String(item.content || '').startsWith('[收到当面消息]'))) {
+          appendSystemNote(item.content, String(item.content || '').startsWith('[现场事件]') ? 'is-event' : '');
           continue;
         }
         appendMessageBubble(
